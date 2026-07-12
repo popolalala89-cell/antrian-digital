@@ -1,0 +1,147 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Antrian — {{NAMA_USAHA}}</title>
+  <script src="https://unpkg.com/@supabase/supabase-js@2"></script>
+  <script src="config.js"></script>
+  <script src="supabase.js"></script>
+  <style>
+    * { margin:0; padding:0; box-sizing:border-box; }
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+      background: var(--bg, #0a0a0f);
+      color: #e2e8f0;
+      min-height: 100vh;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      padding: 20px;
+      text-align: center;
+    }
+    .card {
+      background: linear-gradient(135deg, #13132a, #1a1a35);
+      border: 1px solid rgba(255,255,255,0.06);
+      border-radius: 20px;
+      padding: 40px 32px;
+      max-width: 400px;
+      width: 100%;
+      box-shadow: 0 20px 60px rgba(0,0,0,0.5);
+    }
+    .logo { font-size: 4rem; margin-bottom: 8px; }
+    h1 { font-size: 1.3rem; color: #fff; margin-bottom: 4px; }
+    .alamat { font-size: 0.85rem; color: #64748b; margin-bottom: 28px; }
+    .btn-ambil {
+      display: block;
+      width: 100%;
+      padding: 20px;
+      font-size: 1.2rem;
+      font-weight: 700;
+      border: none;
+      border-radius: 16px;
+      background: var(--primary, #8B5CF6);
+      color: #fff;
+      cursor: pointer;
+      transition: 0.2s;
+      margin-bottom: 16px;
+    }
+    .btn-ambil:hover { transform: scale(1.02); filter: brightness(1.1); }
+    .btn-ambil:disabled { opacity: 0.5; cursor: not-allowed; transform: none; }
+
+    .no-antrian {
+      font-size: 4rem;
+      font-weight: 800;
+      color: var(--primary, #8B5CF6);
+      margin: 16px 0;
+    }
+    .label-nomor { font-size: 0.85rem; color: #64748b; text-transform: uppercase; letter-spacing: 0.05em; }
+    .info { font-size: 0.9rem; color: #94a3b8; margin-top: 16px; }
+    .info.success { color: #34d399; }
+    .info.error { color: #f87171; }
+    .hidden { display: none; }
+    .loading { display: inline-block; width: 20px; height: 20px; border: 3px solid rgba(255,255,255,0.2); border-top-color: #fff; border-radius: 50%; animation: spin 0.8s linear infinite; }
+    @keyframes spin { to { transform: rotate(360deg); } }
+    .sisa { font-size: 0.85rem; color: #475569; margin-top: 4px; }
+    .header-small { display: flex; justify-content: space-between; align-items: center; margin-bottom: 20px; }
+    .header-small .logo-small { font-size: 1.5rem; }
+    .header-small .nama-small { font-weight: 600; color: #fff; font-size: 0.9rem; }
+    .btn-back { display: inline-block; margin-top: 20px; color: #64748b; text-decoration: none; font-size: 0.85rem; }
+  </style>
+</head>
+<body>
+  <div class="card" id="app">
+    <!-- Header -->
+    <div class="header-small">
+      <div class="logo-small" id="logoEl">🥟</div>
+      <div class="nama-small" id="namaEl">Dimsum Denaya</div>
+    </div>
+
+    <!-- Form ambil antrian -->
+    <div id="formSection">
+      <h1>Ambil Antrian</h1>
+      <p class="alamat" id="alamatEl">Jl. Kebon Kembang No. 123</p>
+
+      <button class="btn-ambil" id="btnAmbil" onclick="ambilAntrian()">
+        🔢 Ambil Nomor Antrian
+      </button>
+
+      <div class="info" id="infoEl">Klik tombol di atas untuk ambil antrian</div>
+    </div>
+
+    <!-- Hasil -->
+    <div id="resultSection" class="hidden">
+      <div class="label-nomor">Nomor Antrian Anda</div>
+      <div class="no-antrian" id="nomorEl">001</div>
+      <div class="info" id="infoResult">Silakan tunggu, Anda akan dipanggil</div>
+      <a href="#" class="btn-back" onclick="kembali()">← Ambil Antrian Lagi</a>
+    </div>
+  </div>
+
+  <script>
+    function applyTheme() {
+      document.documentElement.style.setProperty('--primary', CONFIG.warna_primary);
+      document.documentElement.style.setProperty('--bg', CONFIG.warna_secondary);
+      document.getElementById('logoEl').textContent = CONFIG.logo;
+      document.getElementById('namaEl').textContent = CONFIG.nama;
+      document.getElementById('alamatEl').textContent = CONFIG.alamat;
+      document.title = document.title.replace('{{NAMA_USAHA}}', CONFIG.nama);
+    }
+
+    function show(id) { document.getElementById(id).classList.remove('hidden'); }
+    function hide(id) { document.getElementById(id).classList.add('hidden'); }
+
+    async function ambilAntrian() {
+      const btn = document.getElementById('btnAmbil');
+      const info = document.getElementById('infoEl');
+      btn.disabled = true;
+      info.innerHTML = '<span class="loading"></span> Memproses...';
+
+      try {
+        const data = await ANTRIAN.ambilNomor();
+        hide('formSection');
+        document.getElementById('nomorEl').textContent =
+          (data.prefix || '') + String(data.nomor).padStart(3, '0');
+        show('resultSection');
+      } catch (e) {
+        info.className = 'info error';
+        info.textContent = '❌ ' + (e.message || 'Gagal ambil antrian');
+        btn.disabled = false;
+      }
+    }
+
+    function kembali() {
+      hide('resultSection');
+      show('formSection');
+      document.getElementById('btnAmbil').disabled = false;
+      const info = document.getElementById('infoEl');
+      info.className = 'info';
+      info.textContent = 'Klik tombol di atas untuk ambil antrian';
+    }
+
+    // Init
+    applyTheme();
+  </script>
+</body>
+</html>

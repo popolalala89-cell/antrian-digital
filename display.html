@@ -1,0 +1,204 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Display Antrian — {{NAMA_USAHA}}</title>
+  <script src="https://unpkg.com/@supabase/supabase-js@2"></script>
+  <script src="config.js"></script>
+  <script src="supabase.js"></script>
+  <style>
+    * { margin:0; padding:0; box-sizing:border-box; }
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+      background: var(--bg, #0a0a0f);
+      color: #e2e8f0;
+      min-height: 100vh;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      padding: 40px;
+      text-align: center;
+    }
+
+    .header { margin-bottom: 40px; }
+    .logo { font-size: 3rem; }
+    h1 { font-size: 1.8rem; color: #fff; margin-bottom: 4px; }
+    .tagline { color: #64748b; font-size: 1rem; }
+
+    .nomor-sekarang {
+      font-size: 10rem;
+      font-weight: 900;
+      color: var(--primary, #8B5CF6);
+      line-height: 1;
+      margin: 20px 0;
+      text-shadow: 0 0 80px rgba(139,92,246,0.3);
+    }
+    .label-sekarang {
+      font-size: 1.2rem;
+      color: #64748b;
+      text-transform: uppercase;
+      letter-spacing: 0.1em;
+    }
+
+    .antrian-lain {
+      display: flex;
+      gap: 24px;
+      margin-top: 40px;
+    }
+    .antrian-item {
+      background: rgba(255,255,255,0.03);
+      border: 1px solid rgba(255,255,255,0.06);
+      border-radius: 16px;
+      padding: 16px 28px;
+      min-width: 140px;
+    }
+    .antrian-item .label { font-size: 0.75rem; color: #475569; text-transform: uppercase; }
+    .antrian-item .nomor { font-size: 2rem; font-weight: 700; color: #94a3b8; }
+
+    .daftar-waiting {
+      margin-top: 40px;
+      max-width: 600px;
+      width: 100%;
+    }
+    .daftar-waiting h3 { font-size: 0.9rem; color: #475569; text-transform: uppercase; letter-spacing: 0.05em; margin-bottom: 12px; }
+    .waiting-grid { display: flex; flex-wrap: wrap; gap: 8px; justify-content: center; }
+    .waiting-chip {
+      background: rgba(255,255,255,0.04);
+      border: 1px solid rgba(255,255,255,0.06);
+      border-radius: 8px;
+      padding: 6px 14px;
+      font-size: 1.1rem;
+      font-weight: 600;
+      color: #64748b;
+    }
+
+    .empty { color: #475569; font-size: 1.5rem; margin-top: 60px; }
+    .selamat-datang { color: #64748b; font-size: 1.1rem; }
+    .subtitle { color: #475569; font-size: 0.9rem; margin-top: 8px; }
+
+    @media (max-width: 640px) {
+      .nomor-sekarang { font-size: 6rem; }
+      .antrian-lain { flex-direction: column; }
+    }
+  </style>
+</head>
+<body>
+  <div id="app">
+    <!-- Header -->
+    <div class="header">
+      <div class="logo" id="logoEl">🥟</div>
+      <h1 id="namaEl">Dimsum Denaya</h1>
+      <div class="tagline" id="taglineEl">Antri Lebih Mudah, Makan Lebih Nyaman</div>
+    </div>
+
+    <!-- Nomor Dipanggil -->
+    <div id="panggilSection">
+      <div class="label-sekarang">Sedang Dipanggil</div>
+      <div class="nomor-sekarang" id="nomorDipanggil">—</div>
+    </div>
+
+    <!-- Antrian Lain yg Dipanggil -->
+    <div class="antrian-lain" id="lainSection">
+      <div class="antrian-item">
+        <div class="label">Sebelumnya</div>
+        <div class="nomor" id="sebelumnya">—</div>
+      </div>
+      <div class="antrian-item">
+        <div class="label">Selanjutnya</div>
+        <div class="nomor" id="selanjutnya">—</div>
+      </div>
+    </div>
+
+    <!-- Daftar Waiting -->
+    <div class="daftar-waiting" id="waitingSection">
+      <h3>Menunggu Dipanggil</h3>
+      <div class="waiting-grid" id="waitingGrid"></div>
+    </div>
+
+    <div class="empty hidden" id="emptySection">
+      <div>😊 Selamat Datang</div>
+      <div class="subtitle">Silakan ambil nomor antrian melalui QR yang tersedia</div>
+    </div>
+  </div>
+
+  <script>
+    function applyTheme() {
+      document.documentElement.style.setProperty('--primary', CONFIG.warna_primary);
+      document.documentElement.style.setProperty('--bg', CONFIG.warna_secondary);
+      document.getElementById('logoEl').textContent = CONFIG.logo;
+      document.getElementById('namaEl').textContent = CONFIG.nama;
+      document.getElementById('taglineEl').textContent = CONFIG.tagline;
+    }
+
+    async function updateDisplay() {
+      const called = await ANTRIAN.getSedangDipanggil();
+      const waiting = await ANTRIAN.getAntrianWaiting();
+      const semua = await ANTRIAN.getSemuaAntrian();
+
+      const panggilSection = document.getElementById('panggilSection');
+      const emptySection = document.getElementById('emptySection');
+      const lainSection = document.getElementById('lainSection');
+      const waitingSection = document.getElementById('waitingSection');
+      const waitingGrid = document.getElementById('waitingGrid');
+
+      if (called.length > 0) {
+        emptySection.classList.add('hidden');
+        panggilSection.classList.remove('hidden');
+        lainSection.classList.remove('hidden');
+
+        // Yang dipanggil sekarang
+        document.getElementById('nomorDipanggil').textContent =
+          (called[0].prefix || '') + String(called[0].nomor).padStart(3, '0');
+
+        // Sebelumnya & selanjutnya dari data called
+        if (called.length > 1) {
+          document.getElementById('sebelumnya').textContent =
+            (called[1].prefix || '') + String(called[1].nomor).padStart(3, '0');
+        } else {
+          document.getElementById('sebelumnya').textContent = '—';
+        }
+        if (waiting.length > 0) {
+          document.getElementById('selanjutnya').textContent =
+            (waiting[0].prefix || '') + String(waiting[0].nomor).padStart(3, '0');
+        } else {
+          document.getElementById('selanjutnya').textContent = '—';
+        }
+      } else {
+        panggilSection.classList.add('hidden');
+        lainSection.classList.add('hidden');
+
+        if (waiting.length === 0 && semua.length === 0) {
+          emptySection.classList.remove('hidden');
+        } else {
+          emptySection.classList.add('hidden');
+          panggilSection.classList.remove('hidden');
+          document.getElementById('nomorDipanggil').textContent = '—';
+        }
+      }
+
+      // List waiting
+      waitingGrid.innerHTML = waiting.length > 0
+        ? waiting.map(w =>
+            `<div class="waiting-chip">${(w.prefix || '') + String(w.nomor).padStart(3, '0')}</div>`
+          ).join('')
+        : '<div style="color:#475569;font-size:0.9rem;">Tidak ada antrian</div>';
+
+      waitingSection.style.display = waiting.length > 0 ? 'block' : 'none';
+    }
+
+    // Init
+    applyTheme();
+    updateDisplay();
+
+    // Realtime update
+    ANTRIAN.subscribe(() => {
+      updateDisplay();
+    });
+
+    // Auto-refresh tiap 5 detik (fallback)
+    setInterval(updateDisplay, 5000);
+  </script>
+</body>
+</html>
